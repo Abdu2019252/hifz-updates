@@ -1,0 +1,278 @@
+"use strict";
+{
+const $ = i => document.getElementById(i), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+const DAY = 864e5, today = () => { const d = new Date(); return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())) / DAY); };
+const GAPS = [1, 3, 7, 14, 30, 60];   // days until the next revision after each clean pass
+const FONTS = "https://cdn.jsdelivr.net/npm/quran-qcf4@1.1.0/fonts-woff2/";   // the King Fahd Complex mushaf fonts
+let IX, page = 3, view = "mushaf", W = [], hide = false, mode = "read", from = null, target = null, openAt = null;
+
+// SAVED STATE: pages {p: {lvl, due, t}}, days with a pass, settings. In the account's private store when there is one, else in this browser.
+let S = { next: 3, pages: {}, days: [], set: { stop: true, hide: true, taj: true, tajstop: false }, t: 0 }, ref = null;
+const KEY = "hifz-v1";
+const merge = o => { if (!o) return; for (const p in o.pages ?? {}) if (!S.pages[p] || o.pages[p].t > S.pages[p].t) S.pages[p] = { ...o.pages[p] }; S.days = [...new Set([...S.days, ...(o.days ?? [])])].sort((a, b) => a - b).slice(-800); if ((o.t ?? 0) > S.t) { S.next = o.next; S.set = { ...S.set, ...o.set }; S.t = o.t; } };
+try { merge(JSON.parse(localStorage.getItem(KEY))); } catch {}
+let busy = Promise.resolve();
+const save = () => { S.t = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {}
+  if (ref) busy = busy.then(async () => { const s = await ref.get(); if (s.metadata?.fromCache) return; if (s.exists) merge(s.data()); await ref.set(JSON.parse(JSON.stringify(S))); }).catch(() => { $("saved").textContent = "Saved in this browser only: the account copy could not be updated."; }); };
+const connect = async () => { $("saved").textContent = "Progress is saved on this phone only. Back it up now and then: uninstalling the app erases it."; try { const [db, user] = await Promise.all([claude.use("db"), claude.use("user")]); if (!db || !user) return; const id = await user.id(); if (!id) return;
+  const r = db.doc("data/users/" + id + "/hifz"), s = await r.get(); if (s.exists) merge(s.data()); ref = r; $("saved").textContent = "Progress is saved to your account, private to you."; if (mode === "read") { const p = S.next; if (!opened) { page = p; await draw(); } } plan(); } catch {} };
+let opened = false;
+
+// PAGES
+const chunks = {}, loaded = {};
+const pageData = async p => { const c = Math.floor((p - 1) / 20); chunks[c] ??= fetch("data/pages-" + c + ".json").then(r => { if (!r.ok) throw new Error("page " + r.status); return r.json(); }); chunks[c].catch(() => delete chunks[c]); return (await chunks[c])[(p - 1) % 20]; };
+const font = n => { const f = n ? "Hafs_" + String(n).padStart(2, "0") + "_W" : "QBSML"; return loaded[n] ??= (async () => { const x = new FontFace("q" + n, `url(${FONTS}QCF4_${f}.woff2)`); await x.load(); document.fonts.add(x); })().catch(e => { delete loaded[n]; throw e; }); };
+const fontsOf = d => Promise.all([...new Set(d.l.flat().map(w => w[1]))].map(font));
+const surah = s => IX.surahs[s - 1][0];
+const rangeOf = p => { const [s, a, t, b] = IX.pages[p - 1]; return s === t ? surah(s) + " " + a + "–" + b : surah(s) + " " + a + " to " + surah(t) + " " + b; };
+const glyph = w => { const e = el("span", "", w[0]); e.style.fontFamily = "q" + w[1]; return e; };
+let drawing = 0;
+async function draw() {
+  const me = ++drawing, p = page, box = $("lines");
+  $("title").textContent = surah(openAt ? openAt.s : IX.pages[p - 1][0]); $("jump").textContent = "Page " + p + (IX.pages[p - 1][0] === IX.pages[p - 1][2] ? " · Ayah " + IX.pages[p - 1][1] + "–" + IX.pages[p - 1][3] : "") + " ▾"; $("foot").textContent = p; $("prev").disabled = p === 1; $("next").disabled = p === 604;
+  box.classList.add("wait"); W = []; let d; try { d = await pageData(p); await fontsOf(d); } catch { if (me === drawing) { box.replaceChildren(el("p", "soft", "This page didn't load. Check your connection, then turn the page and back.")); box.dir = "ltr"; box.classList.remove("wait"); } return; }
+  if (me !== drawing) return;
+  W = []; box.classList.remove("wait"); box.dir = ""; box.replaceChildren();
+  for (const l of d.l) { const r = el("div", "ln"); for (const w of l) { const e = glyph(w); if (w[2] === "s") r.classList.add("hd"); if (w[2] === "s" || w[2] === "b") r.classList.add("mid"); if (w[2] === "w") { e.className = "w"; e.dataset.i = W.length; W.push({ s: w[3], a: w[4], w: w[5], e, g: w, shown: true, m: "" }); } else if (w[2] === "e") { e.dataset.end = w[3] + ":" + w[4]; e.style.color = "var(--copper)"; } r.append(e); } box.append(r); }
+  if (openAt) { from = openAt; openAt = null; } fit(); if (target) { const t = target; target = null; from = t; hideAll(true); } paint(); acts();
+  if (p < 604) pageData(p + 1).then(fontsOf).catch(() => {});
+}
+function fit() {   // one type size for the page: the widest line fills the sheet
+  const box = $("lines"), room = box.clientWidth; if (!room || !W.length) return; const rows = [...box.children]; box.style.fontSize = "40px";
+  const wide = rows.map(r => r.classList.contains("hd") ? 0 : [...r.children].reduce((n, e) => n + e.getBoundingClientRect().width, 0)), most = Math.max(...wide); if (!most) return;
+  box.style.fontSize = Math.floor(40 * room / most * 98) / 100 + "px"; box.style.minHeight = 0; rows.forEach((r, i) => { if (!r.classList.contains("hd") && !r.querySelector("[data-i]")) return; r.classList.toggle("mid", r.classList.contains("hd") || wide[i] < most * 0.8); });
+}
+const ro = new ResizeObserver(() => fit()); ro.observe($("sheet"));
+const at = (s, a, w) => W.findIndex(x => x.s === s && x.a === a && x.w === w);
+const startOf = () => from ? Math.max(0, W.findIndex(x => x.s === from.s && x.a === from.a)) : 0;
+// A surah opened from the list, on a page with others: reciting and hiding keep to that surah.
+const endOf = () => from?.only ? W.findLastIndex(x => x.s === from.s) : W.length - 1;
+let cur = -1, playing = "";
+function paint() { const st = from ? from.s + ":" + from.a : ""; W.forEach((x, i) => { const k = x.s + ":" + x.a; x.e.className = "w" + (x.shown ? "" : " hid") + (x.m ? " " + x.m : "") + (i === cur && mode === "recite" ? " now" : "") + (playing === k ? " play" : "") + (st === k && x.w === 1 ? " from" : ""); x.e.setAttribute("aria-hidden", x.shown ? "false" : "true"); }); }
+function hideAll(on) { hide = on; const a0 = from?.only ? startOf() : 0, z0 = endOf(); W.forEach((x, i) => { x.shown = !on || i < a0 || i > z0; x.m = ""; }); cur = -1; if (on && testing) { const i = startOf(); for (let k = i; k < i + 3 && k < W.length; k++) W[k].shown = true; } }
+let testing = false;
+const turn = (p, at = null) => { if (p < 1 || p > 604) return; stopAll(); opened = true; page = p; from = null; openAt = at; hide = false; testing = false; $("go").hidden = true; show("mushaf"); draw(); scrollTo(0, 0); };
+
+// MESSAGES AND BUTTONS
+const msg = (...parts) => { $("msg").hidden = !parts.length; $("msg").replaceChildren(...parts); };
+const btn = (text, fn, main, id) => { const b = el("button", main ? "main" : "", text); if (id) b.id = id; b.onclick = fn; return b; };
+function acts() {
+  window.HifzApp?.awake(mode !== "read");
+  const a = [];
+  if (mode === "recite") a.push(btn("Hint", hint), btn("Stop", finish, true));
+  else if (mode === "held") a.push(btn("Not a mistake", () => resume(false)), btn("Try this ayah again", () => resume(true), true));
+  else if (mode === "loading") a.push(btn("Cancel", () => { mode = "read"; msg(); acts(); }));
+  else if (mode === "listen") { a.push(btn("Ayah ×" + rep, () => { rep = rep === 1 ? 3 : rep === 3 ? 5 : rep === 5 ? 10 : 1; left = rep; acts(); }), btn(speed + "×", () => { speed = speed === 1 ? 0.8 : 1; $("au").playbackRate = speed; acts(); }), btn(loop ? "Loop page" : "Whole surah", () => { loop = !loop; acts(); }), btn("Stop", stopAll, true));
+    const s = ayat[ai]?.s; if (s && !local) { const b = btn(saving ? "Saving " + saving : held.has(s) ? "Saved offline" : "Save surah offline", () => keep(s), false, "keep"); b.disabled = !!saving || held.has(s); a.push(b); } }
+  else a.push(btn(hide ? "Show" : "Hide", () => { if (!W.length) return; hideAll(!hide); testing = false; msg(...(hide ? [document.createTextNode("Tap a hidden word to reveal up to it, or press Recite.")] : [])); paint(); acts(); }), btn("Listen", listen), btn("Recite", recite, true, "recite"), btn(S.pages[page] ? "Revised" : "Memorised", () => passed(false)));
+  $("acts").replaceChildren(...a);
+}
+$("lines").onclick = e => { const t = e.target.closest("[data-i],[data-end]"); if (!t || !W.length) return;
+  if (t.dataset.i && !W[+t.dataset.i].shown) { const n = +t.dataset.i; for (let i = startOf(); i <= n; i++) if (!W[i].shown) { W[i].shown = true; W[i].m = "hint"; hints++; } return paint(); }
+  if (mode === "read" && t.dataset.i && /bad|taj/.test(W[+t.dataset.i].m)) return explain(+t.dataset.i);
+  if (mode === "recite" || mode === "held") return; const [s, a] = t.dataset.end ? t.dataset.end.split(":").map(Number) : [W[+t.dataset.i].s, W[+t.dataset.i].a];
+  if (mode === "listen") return playFrom(s, a); from = from && from.s === s && from.a === a ? null : { s, a }; msg(...(from ? [document.createTextNode("Listen and Recite start at " + surah(s) + " " + a + ".")] : [])); paint(); };
+
+// RECITING. The engine runs in a worker; the page sends it sound and gets back the word and any mistake.
+// TAJWEED. What each check means, and how sure it must be. On 48 minutes of a professional reciter these left about 1 false flag a page.
+// Left out: "consonant_other" (a third of all false flags). The engine does not measure how long a madd of 4 to 6 counts is held.
+const PAIR = { consonant_h_ha: "ه and ح", consonant_ain_hamza: "ع and ء", consonant_sad_sin: "ص and س", consonant_dad_dal: "ض and د", consonant_ta_ta: "ط and ت", consonant_qaf_kaf: "ق and ك", consonant_dhal_zay: "ذ and ز", consonant_tha_sin: "ث and س", consonant_zha_dhal: "ظ and ذ", consonant_kha_ha: "خ and ح", consonant_shin_sin: "ش and س" };
+const RULES = { short_vowel: ["Harakah", "The short vowel didn't sound right. Check the fatha, kasra or damma.", 0.6], long_vowel: ["Long vowel", "The long vowel (ا, و or ي) sounded like a different one.", 0.6], vowel_length: ["Vowel length", "A vowel was too short or too long.", 0.9], madd_natural: ["Madd", "The long vowel was cut short. Give it its 2 counts.", 0.9], missing_shadda: ["Shadda", "The doubled letter sounded single. Hold it, then release.", 0.6], ghunna: ["Ghunnah", "The nasal sound on ن or م was weak. Hold it for 2 counts.", 0.6], qalqalah: ["Qalqalah", "The bounce on ق ط ب ج or د was missing.", 0.6], tafkheem: ["Heavy letter", "A heavy letter sounded light, or a light one heavy.", 0.6], ...Object.fromEntries(Object.entries(PAIR).map(([k, v]) => [k, ["Letter", "Two similar letters were mixed up: " + v + ".", 0.6]])) };
+const isTaj = c => !["wrong_word", "omitted_word", "added_word", "skipped_passage"].includes(c);
+let notes = [];   // tajweed notes of this recitation: {i, c, id, run}
+function note(e, live) {
+  const R = RULES[e.errorClass], i = at(e.location.surah, e.location.ayah, e.location.word); if (!R || i < 0 || e.state !== "confirmed" || e.confidence < R[2] || W[i].m === "bad" || notes.some(n => n.run === run && n.id === e.id)) return;
+  notes.push({ i, c: e.errorClass, id: e.id, run }); W[i].shown = true; W[i].m = "taj"; paint(); if (live && S.set.tajstop) hold(i, e.errorClass);
+}
+function explain(i) {   // a tap on a red word
+  const x = W[i], n = notes.filter(k => k.i === i), f = faults.filter(k => k.i === i), box = el("div"); box.id = "exp"; box.append(glyph(x.g));
+  const lines = [...new Set(f.map(k => k.c))].map(c => ({ wrong_word: ["Wrong word", "You said something else here."], omitted_word: ["Missed word", "This word wasn't heard."], added_word: ["Added word", "There was an extra word near here."], skipped_passage: ["Skipped", "You jumped ahead from here."] })[c]).concat([...new Set(n.map(k => k.c))].map(c => RULES[c])).filter(Boolean);
+  msg(box, ...lines.map(l => { const q = el("p"); q.append(el("b", "", l[0] + ". "), l[1]); return q; }), (() => { const q = el("div", "row"); q.style.marginTop = "8px"; q.append(btn("Hear this ayah", () => { from = { s: x.s, a: x.a }; listen(); })); q.append(btn("Try this ayah", () => { from = { s: x.s, a: x.a }; recite(); }), btn("Not a mistake", () => { x.m = ""; notes = notes.filter(k => k.i !== i); faults = faults.filter(k => k.i !== i); paint(); msg(); })); return q; })());
+}
+let eng = null, ready = null, run = 0, mic = null, hints = 0, faults = [], open = {}, begun = 0;
+const engine = () => ready ??= new Promise((ok, no) => { eng = new Worker("engine/engine.js", { type: "module" }); eng.onerror = e => { ready = null; no(new Error(e.message || "The engine didn't start")); };
+  eng.onmessage = ({ data: d }) => { if (d.t === "progress") { if (mode === "loading") msg(document.createTextNode("Getting the listener ready, " + Math.round(d.f * 100) + "%.")); } else if (d.t === "ready") ok(); else if (d.t === "error") { ready = null; no(new Error(d.m)); } else if (d.t === "event" && d.run === run) heard(d.e); else if (d.t === "ended" && d.run === run) { if (mode === "ending") for (const m of d.mistakes) if (isTaj(m.errorClass)) note(m, false); results(); } };
+  eng.postMessage({ t: "load" }); });
+async function openMic() {
+  if (mic) return; if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error(), { name: "NotAllowedError" });
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  const ctx = new AudioContext(); await ctx.resume(); await ctx.audioWorklet.addModule("tap.js"); const src = ctx.createMediaStreamSource(stream), tap = new AudioWorkletNode(ctx, "tap"), mute = ctx.createGain(); mute.gain.value = 0;
+  tap.port.onmessage = ({ data }) => { if (mode !== "recite") return; let p = 0; for (const x of data) p += x * x; $("meter").firstChild.style.width = Math.min(100, Math.max(2, (10 * Math.log10(p / data.length + 1e-9) + 60) * 2)) + "%"; eng.postMessage({ t: "audio", pcm: data, rate: ctx.sampleRate }, [data.buffer]); };
+  src.connect(tap); tap.connect(mute).connect(ctx.destination); mic = { ctx, stop() { stream.getTracks().forEach(t => t.stop()); ctx.close(); mic = null; $("meter").hidden = true; } };
+}
+async function recite() {
+  if (!W.length) return msg(document.createTextNode("The page is still loading."));
+  stopAll(); mode = "loading"; msg(document.createTextNode("Asking for the microphone…")); acts();
+  try { await openMic(); } catch (e) { mode = "read"; acts(); const no = e.name === "NotFoundError"; msg(el("b", "", no ? "No microphone found. " : "The microphone isn't available here. "), document.createTextNode(no ? "Connect one and try again." : "Allow it in your phone's Settings, Apps, Hifz, Permissions, then press Recite again. Until then, use Hide and tap words to check yourself.")); return; }
+  try { await engine(); } catch (e) { mic?.stop(); mode = "read"; acts(); msg(el("b", "", "The listener didn't load. "), document.createTextNode(e.message)); return; }
+  if (mode !== "loading") { mic?.stop(); return; }
+  hints = 0; faults = []; notes = []; if (S.set.hide || testing) hideAll(true); else W.forEach(x => x.m = ""); begin(startOf());
+}
+function begin(i) {
+  begun = i; cur = i - 1; open = {}; run++; mode = "recite"; $("meter").hidden = false; const a = W[i], z = W[endOf()];
+  eng.postMessage({ t: "begin", run, pron: S.set.taj, from: { surah: a.s, ayah: a.a }, to: { surah: z.s, ayah: z.a } });
+  msg(el("b", "", "Listening. "), document.createTextNode("Recite from " + surah(a.s) + " " + a.a + ".")); paint(); acts();
+}
+let done = 0;
+function heard(e) {
+  if (mode !== "recite") return;
+  if (e.type === "position") {
+    for (const w of e.withdrawn ?? []) { const i = at(w.surah, w.ayah, w.word); if (i >= 0 && S.set.hide) W[i].shown = false; }
+    if (e.state !== "locked" || !e.observed[0]) return; const sp = e.observed[0].span, z = at(e.observed[0].word.surah, e.observed[0].word.ayah, e.observed[0].word.word), a = at(sp.start.surah, sp.start.ayah, sp.start.word);
+    if (z < 0) return; for (let i = Math.max(begun, a < 0 ? z : a); i <= z; i++) W[i].shown = true;
+    cur = z; for (let i = begun; i < z - 3; i++) if (!open[i]) W[i].shown = true;   // a word heard too faintly, with no mistake raised
+    if (W[z].e.getBoundingClientRect().bottom > innerHeight - 200) W[z].e.scrollIntoView({ block: "center", behavior: "smooth" });
+    clearTimeout(done); if (z === endOf()) done = setTimeout(finish, 1800); paint(); return;
+  }
+  if (isTaj(e.errorClass)) return note(e, true);
+  const i = at(e.location.surah, e.location.ayah, e.location.word); if (i < 0) return;
+  if (e.state === "resolved" || e.state === "uncertain") { delete open[i]; return; }
+  open[i] = 1; if (e.state !== "confirmed" && !e.due) return; if (faults.some(f => f.id === e.id && f.run === run)) return;
+  faults.push({ i, c: e.errorClass, id: e.id, run }); W[i].shown = true; W[i].m = "bad"; paint(); if (S.set.stop) hold(i, e.errorClass);
+}
+const SAYS = { wrong_word: "Wrong word. It should be:", omitted_word: "You missed a word:", added_word: "You added a word near:", skipped_passage: "You skipped ahead. It continues with:" };
+let heldTaj = false;
+function hold(i, c) {
+  heldTaj = isTaj(c);
+  mode = "held"; clearTimeout(done); eng.postMessage({ t: "drop" }); $("meter").firstChild.style.width = 0; navigator.vibrate?.(180); beep();
+  const x = el("div"); x.id = "exp"; for (let k = i; k < Math.min(W.length, i + (c === "skipped_passage" ? 4 : 1)); k++) x.append(glyph(W[k].g));
+  msg(el("b", "", SAYS[c] ?? RULES[c][0] + ". " + RULES[c][1]), x, el("span", "soft", surah(W[i].s) + " " + W[i].a)); acts(); W[i].e.scrollIntoView({ block: "center", behavior: "smooth" });
+}
+function beep() { try { const c = mic.ctx, o = c.createOscillator(), g = c.createGain(); o.frequency.value = 330; g.gain.setValueAtTime(0.15, c.currentTime); g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.35); o.connect(g).connect(c.destination); o.start(); o.stop(c.currentTime + 0.36); } catch {} }
+function resume(again) {
+  const L = heldTaj ? notes : faults, f = L[L.length - 1]; if (!again) { L.pop(); W[f.i].m = ""; }
+  const i = W.findIndex(x => x.s === W[f.i].s && x.a === W[f.i].a); if (S.set.hide || testing) for (let k = i; k <= endOf(); k++) if (!again || (W[k].m !== "bad" && W[k].m !== "taj")) W[k].shown = false; if (again) for (let k = i; k < W.length && W[k].a === W[i].a && W[k].s === W[i].s; k++) if (W[k].m === "taj") { W[k].m = ""; W[k].shown = !S.set.hide; } begin(i);
+}
+const hint = () => { const i = W.findIndex((x, k) => k > cur && !x.shown); if (i >= 0) { W[i].shown = true; W[i].m = "hint"; hints++; paint(); } };
+function finish() { if (mode !== "recite") return; clearTimeout(done); mode = "ending"; const r = run; msg(document.createTextNode("Checking the last words…")); $("acts").replaceChildren(); eng.postMessage({ t: "end", run }); setTimeout(() => { if (mode === "ending" && r === run) results(); }, 6000); }
+function results() {
+  if (mode !== "ending") return; mode = "read"; mic?.stop(); const whole = cur === W.length - 1 && startOf() === 0, one = from?.only && cur === endOf(), n = new Set(faults.map(f => f.i)).size, tn = W.filter(x => x.m === "taj").length, read = Math.max(0, cur - startOf() + 1);
+  W.forEach(x => x.shown = true); hide = false; cur = -1; paint(); acts();
+  if (!read) return msg(document.createTextNode("No recitation was recognised. Hold the phone closer, start at the beginning of the ayah, and avoid background noise."));
+  const line = read + " words, " + (n === 1 ? "1 mistake" : n + " mistakes") + (hints ? ", " + (hints === 1 ? "1 hint" : hints + " hints") : "") + ". " + (tn ? (tn === 1 ? "1 tajweed note" : tn + " tajweed notes") + ". Tap a red word to see why. " : S.set.taj ? "No tajweed notes. " : "");
+  if (whole && !n && !hints) msg(el("b", "", tn ? "All words right. " : "Clean pass. "), document.createTextNode(line), btn(S.pages[page] ? "Mark revised" : "Mark memorised", () => passed(true), true));
+  else msg(el("b", "", n ? "Go over the red words. " : one ? "Surah complete. " : "Good so far. "), document.createTextNode(line + (whole || one ? "" : "Recite the whole page in one go for a clean pass.")));
+  testing = false;
+}
+function stopAll() { clearTimeout(done); if (mode === "recite" || mode === "held" || mode === "ending") { run++; eng?.postMessage({ t: "drop" }); W.forEach(x => x.shown = true); hide = false; } mic?.stop(); play++; $("au").onerror = null; $("au").pause(); playing = ""; mode = "read"; cur = -1; msg(); if (W.length) { paint(); acts(); } }
+function passed(clean) { if (!W.length) return; const p = S.pages[page], lvl = p ? Math.min(GAPS.length - 1, p.lvl + 1) : 0; S.pages[page] = { lvl, due: today() + GAPS[lvl], t: Date.now() }; if (!S.days.includes(today())) S.days.push(today()); while (S.pages[S.next] && S.next < 604) S.next++; save(); plan(); acts();
+  msg(el("b", "", "Page " + page + (p ? " revised. " : " memorised. ")), document.createTextNode("Next revision " + (GAPS[lvl] === 1 ? "tomorrow" : "in " + GAPS[lvl] + " days") + "." + (clean ? "" : " Marked without a clean recitation, so test it soon."))); }
+
+// LISTENING. Hazza Al Balushi has 91 surahs at mp3quran.net; Haitham Al Dukhain reads the 23 that he has not recorded there. Both come with the time of each ayah.
+// With no connection, Juz 1 falls back to the Al Ghamadi recording inside the app.
+const NOT_HAZZA = new Set([2, 3, 4, 5, 7, 9, 10, 11, 16, 23, 24, 26, 27, 28, 33, 48, 58, 59, 60, 62, 64, 65, 66]);
+const qari = s => NOT_HAZZA.has(s) ? { id: 273, name: "Haitham Al Dukhain", at: "haitham-dukhain" } : { id: 231, name: "Hazza Al Balushi", at: "hazza-balushi" };
+const mp3 = s => "https://cdn.mp3quran.net/audio/" + qari(s).at + "/r1/" + String(s).padStart(3, "0") + ".mp3", times = s => "https://www.mp3quran.net/api/v3/ayat_timing?surah=" + s + "&read=" + qari(s).id;
+const shelf = () => caches.open("hifz-audio"), kept = async u => { try { return await (await shelf()).match(u); } catch { return null; } };
+let rep = 1, left = 1, speed = 1, loop = false, ayat = [], ai = 0, local = false, play = 0, seeking = false, saving = "";
+const timeline = {};
+async function timing(s) {
+  if (timeline[s]) return timeline[s]; const u = times(s), hit = await kept(u), r = hit ?? await fetch(u, { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error("times " + r.status);
+  const m = new Map((await r.json()).map(x => [+x.ayah, x])), n = IX.surahs[s - 1][1], out = []; if (m.size < n * 0.9) throw new Error("times missing");
+  for (let a = 1; a <= n; a++) { const x = m.get(a), before = out[a - 2]?.t1 ?? 0; out.push({ s, a, t0: x ? x.start_time / 1000 : before, t1: x ? x.end_time / 1000 : before }); }
+  return timeline[s] = out;
+}
+const pageOf = (s, a) => { let p = IX.pages.findIndex(([s0, a0, s1, a1]) => (s > s0 || (s === s0 && a >= a0)) && (s < s1 || (s === s1 && a <= a1))); return p + 1; };
+function listen() { const g = from ?? { s: IX.pages[page - 1][0], a: IX.pages[page - 1][1] }; stopAll(); playSurah(g.s, g.a); }
+async function playSurah(s, a) {
+  const me = ++play, u = $("au"); mode = "listen"; local = false; ayat = []; playing = ""; msg(document.createTextNode("Loading " + surah(s) + ", " + qari(s).name + "…")); acts();
+  try {
+    const list = await timing(s), hit = await kept(mp3(s)), src = hit ? URL.createObjectURL(await hit.blob()) : mp3(s); if (me !== play || mode !== "listen") return;
+    await new Promise((ok, no) => { const late = setTimeout(() => no(new Error("slow")), 25000); u.onloadedmetadata = () => { clearTimeout(late); ok(); }; u.onerror = () => { clearTimeout(late); no(new Error("audio")); }; if (u.src.startsWith("blob:")) URL.revokeObjectURL(u.src); u.src = src; u.load(); });
+    if (me !== play || mode !== "listen") return; ayat = list; u.onerror = () => { if (mode === "listen" && !local) lost(s, ayat[ai]?.a ?? a); }; playFrom(s, a); acts();
+  } catch { if (me === play && mode === "listen") lost(s, a); }
+}
+function lost(s, a) {   // no connection
+  play++; const u = $("au"); u.onerror = null; u.onloadedmetadata = null; u.pause(); const t = IX.audio[page]; if (!t || !t.v.some(v => v[0] === s && v[1] === a)) { stopAll(); return msg(document.createTextNode("The recitation didn't load. It needs internet, unless you saved this surah. Check your connection and tap Listen again.")); }
+  const me = play; local = true; ayat = t.v.map((v, i) => ({ s: v[0], a: v[1], t0: v[2], t1: (t.v[i + 1] ?? [0, 0, t.end])[2] })); const p = page;
+  fetch("audio/p" + p + ".mp3").then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => { if (me !== play || mode !== "listen") return; u.onloadedmetadata = () => { if (me === play && mode === "listen") playFrom(s, a); }; u.src = URL.createObjectURL(b); u.load(); }).catch(() => { if (me === play) { stopAll(); msg(document.createTextNode("The audio didn't load. Try again.")); } });
+}
+function jump(first) { const u = $("au"), x = ayat[ai]; seeking = true; u.onseeked = () => { seeking = false; }; u.currentTime = first && x.a === 1 && !local ? 0 : x.t0 + (local ? 0.02 : 0); if (u.paused || u.ended) u.play().catch(() => { stopAll(); msg(document.createTextNode("Playback was blocked. Tap Listen again.")); }); }
+function playFrom(s, a) { const i = ayat.findIndex(x => x.s === s && x.a === a); if (i < 0) return playSurah(s, a); ai = i; left = rep; $("au").playbackRate = speed; jump(true); mark(); }
+function mark() {
+  const x = ayat[ai]; playing = x.s + ":" + x.a; const who = local ? "Saad Al Ghamadi (offline copy)" : qari(x.s).name, q = el("div", "soft", who + (rep > 1 ? " · " + left + " more" : "")); q.style.fontSize = "14px"; msg(el("b", "", surah(x.s) + " " + x.a), q);
+  const p = pageOf(x.s, x.a); if (p && p !== page) { page = p; from = null; opened = true; draw().then(() => scrollTo({ top: 0 })); } else { paint(); const w = W.find(y => y.s === x.s && y.a === x.a); if (w && view === "mushaf") { const b = w.e.getBoundingClientRect(); if (b.bottom > innerHeight - 230 || b.top < 0) w.e.scrollIntoView({ block: "center", behavior: "smooth" }); } }
+}
+setInterval(() => {
+  if (mode !== "listen" || !ayat.length || seeking) return; const u = $("au"), x = ayat[ai], y = ayat[ai + 1]; if (!u.readyState || (u.paused && !u.ended)) return;
+  const again = left > 1, edge = again || rep > 1 || !y || (loop && !same(y)) ? x.t1 : y.t0; if (u.currentTime < edge - 0.05 && !u.ended) return;
+  if (again) { left--; jump(false); return mark(); } left = rep;
+  if (loop && (!y || !same(y))) { ai = ayat.findIndex(z => z.s === x.s && pageOf(z.s, z.a) === pageOf(x.s, x.a)); jump(false); return mark(); }
+  if (!y) { const s = x.s; stopAll(); if (local) return; return msg(el("b", "", surah(s) + " finished. "), ...(s < 114 ? [btn("Next: " + surah(s + 1), () => { stopAll(); follow(s + 1); }, true)] : [])); }
+  ai++; if (rep > 1) jump(false); mark();
+}, 60);
+const same = y => pageOf(y.s, y.a) === pageOf(ayat[ai].s, ayat[ai].a);
+const follow = async s => { page = first(s); from = null; opened = true; show("mushaf"); draw(); playSurah(s, 1); };
+async function keep(s) {   // save a surah for listening offline
+  if (saving) return; saving = surah(s); acts(); try { const c = await shelf(), a = await fetch(times(s)), r = await fetch(mp3(s)); if (!a.ok || !r.ok) throw 0; const size = +r.headers.get("content-length"), parts = []; let n = 0; const rd = r.body.getReader();
+    for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; saving = size ? Math.floor(100 * n / size) + "%" : Math.round(n / 1e6) + " MB"; const b = $("keep"); if (b) b.textContent = "Saving " + saving; }
+    if (size && n !== size) throw 0; await c.put(times(s), a); await c.put(mp3(s), new Response(new Blob(parts, { type: "audio/mpeg" }))); saving = ""; held.add(s); } catch { saving = ""; if (mode === "listen") $("msg").append(el("div", "soft", "The surah couldn't be saved. Check your connection and free space.")); } acts(); }
+const held = new Set(); (async () => { try { for (const k of await (await shelf()).keys()) { const m = k.url.match(/(\d{3})\.mp3$/); if (m) held.add(+m[1]); } } catch {} })();
+
+// TESTS, on the pages marked memorised (or today's page while there are none)
+const pool = () => { const d = Object.keys(S.pages).map(Number); return d.length ? d : [S.next]; }, pick = a => a[Math.floor(Math.random() * a.length)];
+const ayahs = d => { const m = new Map(); for (const w of d.l.flat()) if (w[2] === "w") { const k = w[3] + ":" + w[4]; m.has(k) || m.set(k, []); m.get(k).push(w); } return [...m.values()]; };
+$("t-recite").onclick = async () => { const p = pick(pool()); let d; try { d = await pageData(p); } catch { $("pool").textContent = "The page didn't load. Check your connection and try again."; return; } const x = pick(ayahs(d)); stopAll(); page = p; opened = true; testing = true; target = { s: x[0][3], a: x[0][4] }; show("mushaf"); await draw(); if (!W.length) return; msg(el("b", "", "Continue from " + surah(from.s) + " " + from.a + ". "), document.createTextNode("The first words are shown. Press Recite, or say it and tap to check.")); W[startOf()].e.scrollIntoView({ block: "center" }); };
+let score = [0, 0];
+$("t-next").onclick = async () => {
+  const p = pick(pool()), d = await pageData(p), near = p < 604 ? await pageData(p + 1) : await pageData(p - 1); await Promise.all([fontsOf(d), fontsOf(near)]); const A = ayahs(d), all = p < 604 ? [...A, ...ayahs(near)] : [...ayahs(near), ...A], base = p < 604 ? 0 : all.length - A.length;
+  const i = base + Math.floor(Math.random() * Math.min(A.length, all.length - 1 - base || 1)), right = all[Math.min(i + 1, all.length - 1)], text = (x, a, b) => x.slice(a, b).map(w => w[0]).join(), key = text(right, 0, 5);
+  const seen = new Set([key]), wrong = all.filter((x, k) => k !== i && k !== i + 1).sort(() => Math.random() - 0.5).filter(x => { const t = text(x, 0, 5); return !seen.has(t) && seen.add(t); }).slice(0, 3), box = $("q"); box.hidden = false;
+  const line = (x, a, b) => { const e = el("div", "ar"); x.slice(a, b).forEach(w => e.append(glyph(w))); return e; };
+  const opts = [right, ...wrong].sort(() => Math.random() - 0.5).map(x => { const b = el("button", "opt"); b.append(line(x, 0, 5)); b.onclick = () => { const ok = x === right; score[1]++; if (ok) score[0]++; opts.forEach((o, k) => { o.disabled = true; o.style.opacity = 1; if (o.dataset.r) o.classList.add("ok"); }); if (!ok) b.classList.add("no"); const r = el("p", "", (ok ? "Correct. " : "Not this one. The outlined ayah comes next. ") + score[0] + " of " + score[1] + " right."); r.style.margin = "14px 0"; box.append(r, btn("Next question", $("t-next").onclick, true)); }; if (x === right) b.dataset.r = 1; return b; });
+  box.replaceChildren(el("p", "soft", surah(all[i][0][3]) + " " + all[i][0][4] + (all[i].length > 7 ? " ends with" : "")), line(all[i], -7), el("p", "soft", "What comes next?"), ...opts);
+};
+
+// PLAN
+function plan() {
+  if (!IX) return; const T = today(), d = Object.keys(S.pages).map(Number), due = d.filter(p => S.pages[p].due <= T).sort((a, b) => S.pages[a].due - S.pages[b].due);
+  let n = 0, k = S.days.includes(T) ? T : T - 1; while (S.days.includes(k)) { n++; k--; }
+  $("n-done").textContent = d.length; $("n-streak").textContent = n; $("n-due").textContent = due.length; $("p-new").textContent = "New page: " + S.next + " · " + rangeOf(S.next); $("p-new").onclick = () => turn(S.next);
+  $("due").replaceChildren(...(due.length ? due.slice(0, 40).map(p => btn("Page " + p, () => turn(p))) : [el("p", "soft", d.length ? "Nothing is due today." : "Pages you mark memorised come back here after 1, 3, 7, 14, 30 and 60 days.")]));
+  $("grid").replaceChildren(...IX.pages.map((_, i) => { const e = el("i", (S.pages[i + 1] ? (S.pages[i + 1].due <= T ? "r" : "d") : "") + (i + 1 === S.next ? " n" : "")); e.title = "Page " + (i + 1); e.dataset.p = i + 1; return e; }));
+  $("pool").textContent = d.length ? "Questions come from your " + d.length + " memorised page" + (d.length > 1 ? "s" : "") + "." : "You haven't marked a page yet, so questions come from page " + S.next + ".";
+  for (const x of ["stop", "hide", "taj", "tajstop"]) $("s-" + x).checked = S.set[x];
+}
+$("grid").onclick = e => { if (e.target.dataset.p) turn(+e.target.dataset.p); };
+for (const x of ["stop", "hide", "taj", "tajstop"]) $("s-" + x).onchange = e => { S.set[x] = e.target.checked; save(); };
+// SURAHS: the list of all 114
+const plain = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f\u064b-\u0670\u06d6-\u06ed\u0640]/g, "").replace(/[أإآٱ]/g, "ا").replace(/[^a-z0-9\u0621-\u064a]/g, "").replace(/ee/g, "i").replace(/oo/g, "u").replace(/(.{1,2})\1/g, "$1");
+const first = s => IX.pages.findIndex(([a, , c]) => a <= s && c >= s) + 1, last = s => IX.pages.findLastIndex(([a, , c]) => a <= s && c >= s) + 1;
+function openSurah(s) { const p = first(s), [a, b, c] = IX.pages[p - 1], alone = a === s && c === s; turn(p, alone && b === 1 ? null : { s, a: 1, only: true }); }
+function surahs() {
+  if (!IX) return; const box = $("slist"), f = plain($("sfind").value), n = +$("sfind").value.trim();
+  const hits = IX.surahs.map((x, i) => [i + 1, ...x]).filter(([s, name, , ar]) => !f || s === n || (!n && (plain(name).includes(f) || plain(ar).includes(f))));
+  box.replaceChildren(...hits.map(([s, name, count, ar]) => { const a = first(s), z = last(s); let done = 0; for (let p = a; p <= z; p++) if (S.pages[p]) done++;
+    const b = el("button", "su"), mid = el("span", "nm"); mid.append(el("b", "", name), el("span", "soft", count + " ayahs · page " + a + (z > a ? "–" + z : "") + (done ? " · " + (done === z - a + 1 ? "memorised" : done + " of " + (z - a + 1) + " memorised") : ""))); const arb = el("span", "an", ar); arb.lang = "ar"; b.append(el("span", "no", s), mid, arb); b.onclick = () => openSurah(s); return b; }));
+  if (!hits.length) box.replaceChildren(el("p", "soft", "No surah matches. Try part of the name, or its number from 1 to 114."));
+}
+$("sfind").oninput = surahs;
+const show = v => { view = v; for (const x of ["mushaf", "surahs", "test", "plan"]) $("v-" + x).hidden = x !== v; document.querySelectorAll("nav button").forEach(b => b.dataset.v === v ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")); if (v === "plan" || v === "test") plan(); if (v === "mushaf") fit(); if (v === "surahs") surahs(); };
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => { if (b.dataset.v !== "mushaf") stopAll(); show(b.dataset.v); scrollTo(0, 0); });
+$("prev").onclick = () => turn(page - 1); $("next").onclick = () => turn(page + 1);
+$("jump").onclick = () => { $("go").hidden = !$("go").hidden; $("gopage").value = page; };
+$("gopage").onchange = e => { const p = Math.round(+e.target.value); if (p >= 1 && p <= 604) turn(p); }; $("gosurah").onchange = e => openSurah(+e.target.value);
+document.addEventListener("visibilitychange", () => { if (document.hidden && (mode === "recite" || mode === "held")) stopAll(); });
+
+// THE PHONE APP: back button, leaving the app, pages for offline use, backup
+window.hifzPause = () => { if (mode !== "read" && mode !== "loading") stopAll(); };
+window.hifzBack = () => { if (mode !== "read") { stopAll(); return true; } if (view !== "mushaf") { show("mushaf"); return true; } return false; };
+window.hifzUpdate = (r, asked) => { const ready = r.startsWith("ready"), note = r.slice(6); $("u-now").hidden = !ready;
+  $("u-note").textContent = ready ? "An update is ready" + (note ? ": " + note : "") + " It goes in when you next leave the app." : r === "app" ? "This update needs a new app file. Ask Claude for the latest Hifz.apk." : r === "none" ? "You have the latest version." : asked ? "Couldn't check for updates. Try again when you're online." : ""; };
+$("u-check").onclick = () => { $("u-note").textContent = "Checking…"; window.HifzApp?.check?.(); };
+$("u-now").onclick = () => { stopAll(); window.HifzApp?.apply?.(); };
+$("u-ver").textContent = "Version " + (window.HifzApp?.version?.() ?? "in browser") + ". Updates come in by themselves when you're online.";
+$("offline").onclick = async e => { const b = e.target; b.disabled = true; let n = 0; const names = ["QBSML", ...Array.from({ length: 47 }, (_, i) => "Hafs_" + String(i + 1).padStart(2, "0") + "_W")];
+  for (const x of names) { b.textContent = "Saving " + ++n + " of " + names.length; try { const r = await fetch(FONTS + "QCF4_" + x + ".woff2"); if (!r.ok) throw 0; await r.arrayBuffer(); } catch { b.disabled = false; b.textContent = "Stopped at " + n + ". Tap to carry on"; return; } }
+  b.textContent = "All pages saved for offline use"; };
+$("backup").onclick = () => { window.HifzApp?.share(JSON.stringify(S)); };
+$("restore").onclick = () => { $("rbox").hidden = !$("rbox").hidden; };
+$("rgo").onclick = () => { let o; try { o = JSON.parse($("rtext").value.trim()); if (!o || typeof o.pages !== "object" || !Array.isArray(o.days) || !Object.entries(o.pages).every(([p, v]) => +p >= 1 && +p <= 604 && Number.isInteger(v.lvl) && v.lvl >= 0 && v.lvl < GAPS.length && Number.isFinite(v.due) && Number.isFinite(v.t)) || !(o.next >= 1 && o.next <= 604)) throw 0; } catch { $("rnote").textContent = "That isn't a Hifz backup. Paste the whole text."; return; }
+  o.t = Math.max(o.t || 0, S.t + 1); merge(o); save(); plan(); $("rtext").value = ""; $("rnote").textContent = "Restored. Pages in the backup: " + Object.keys(o.pages).length + "."; };
+
+(async () => {
+  try { const r = await fetch("data/index.json"); if (!r.ok) throw new Error(r.status); IX = await r.json(); } catch { $("title").textContent = "Couldn't load"; msg(document.createTextNode("The mushaf didn't load. Check your connection and open the page again.")); return; }
+  $("gosurah").append(...IX.surahs.map((s, i) => { const o = el("option", "", (i + 1) + ". " + s[0]); o.value = i + 1; return o; }), Object.assign(el("option", "", "Go to surah"), { value: "", selected: true, disabled: true }));
+  page = S.next; plan(); acts(); window.HifzApp?.started?.(); await draw(); connect();
+})();
+}
