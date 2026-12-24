@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Hifz</title>
+<meta name="claude:search" content="A Quran memorisation app in the layout of the 604-page Madinah mushaf. Hide the words, recite into the microphone and each word appears as it is heard; it stops and marks a wrong, missed or added word. Also plays Juz 1, tests memory, and plans new pages and revision. Similar to Tarteel.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@600&family=Figtree:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e6ddf2,#17111f);--ink:light-dark(#20152f,#f1ebf8);--soft:light-dark(#5b4d6e,#b9abca);--card:light-dark(#fff,#231a2f);--line:light-dark(#c3b2da,#46375a);--plum:light-dark(#56289c,#c9a8ff);--on:light-dark(#fff,#21103b);--copper:light-dark(#a4633f,#d59a75);--bad:light-dark(#c01f2e,#ff8791);--hint:light-dark(#9a5b00,#ffc46b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip;padding-bottom:176px}
+h1,h2{font-family:"Reem Kufi",Figtree,sans-serif;line-height:1.1;margin:0}h1{font-size:26px}h2{font-size:24px}p{margin:0}
+button,input,select{font:inherit;color:inherit}button{min-height:44px;border:1px solid var(--line);background:var(--card);border-radius:22px;padding:0 16px;font-weight:600;cursor:pointer}
+button.main{background:var(--plum);color:var(--on);border-color:transparent}button:disabled{opacity:.45}:focus-visible{outline:3px solid var(--copper);outline-offset:2px}
+[hidden]{display:none!important}.soft{color:var(--soft)}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}main{max-width:680px;margin:auto;padding:12px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<main>
+<section id="v-mushaf">
+<style>
+.top{display:flex;align-items:center;gap:8px;margin:-4px 0 4px}.top>div{flex:1;text-align:center}.top>button{width:44px;padding:0;font-size:22px}
+#jump{border:0;background:none;padding:0 6px;min-height:44px;width:auto;font-size:15px;white-space:nowrap;color:var(--soft)}#lines.wait{opacity:.25}
+#sheet{background:light-dark(#fffefb,#1d1528);border:7px double var(--copper);border-radius:4px;padding:4px 8px 2px;box-shadow:0 1px 0 var(--line)}
+#lines{direction:rtl;min-height:120vw}@media(min-width:680px){#lines{min-height:820px}}
+.ln{display:flex;justify-content:space-between;align-items:center;white-space:nowrap;line-height:1.72;height:1.72em}.ln.mid{justify-content:center;gap:.12em}
+.ln>*{flex:none;min-width:max-content}.w{cursor:pointer;border-radius:6px}.w.hid{color:transparent;background:linear-gradient(var(--line),var(--line)) center 78%/86% 2px no-repeat}
+.w.now{background:light-dark(#e3d4ff,#4a2f77)}.w.bad{color:var(--bad);background:light-dark(#ffe1e3,#4d1a24)}.w.taj{color:var(--bad);background:linear-gradient(var(--bad),var(--bad)) center 92%/80% 2px no-repeat}.w.hint{color:var(--hint)}.w.play{color:var(--plum)}.w.from{box-shadow:0 3px 0 var(--copper)}
+.hd{background:light-dark(#f1e4da,#3a2a2a);color:var(--copper);justify-content:center;border-radius:4px}.foot{text-align:center;font-size:14px;color:var(--copper)}
+#bar{position:fixed;left:0;right:0;bottom:60px;background:var(--card);border-top:1px solid var(--line);padding:10px 12px}#bar>div{max-width:656px;margin:auto}
+#acts button{flex:1 1 auto;padding:0 12px}#msg{margin-bottom:8px;font-size:15px}#msg b{font-weight:600}#exp{font-size:32px;line-height:1.5;color:var(--bad);justify-content:flex-start}#exp,.ar{direction:rtl;display:flex;flex-wrap:wrap;gap:0 .22em}#exp>*,.ar>*{flex:none;min-width:max-content}
+#meter{height:5px;border-radius:3px;background:var(--line);margin-bottom:8px;overflow:hidden}#meter i{display:block;height:100%;width:0;background:var(--plum)}
+</style>
+<div class="top"><button id="prev" aria-label="Previous page">‹</button><div><h1 id="title">Loading…</h1><button id="jump" aria-label="Go to a page">Page</button></div><button id="next" aria-label="Next page">›</button></div>
+<div id="go" class="row" hidden style="margin-bottom:10px;justify-content:center"><label>Page <input id="gopage" type="number" min="1" max="604" inputmode="numeric" style="width:84px;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 8px"></label><select id="gosurah" aria-label="Surah" style="min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--card);max-width:190px"></select></div>
+<div id="sheet"><div id="lines" aria-label="Mushaf page"></div><div class="foot" id="foot"></div></div>
+<div id="bar"><div><div id="meter" hidden><i></i></div><div id="msg" role="status" hidden></div><div id="acts" class="row"></div></div></div>
+</section>
+
+<section id="v-test" hidden>
+<style>#q{background:var(--card);border-radius:16px;padding:18px;margin-top:14px}.ar{font-size:27px;line-height:1.8;justify-content:center}.opt{display:block;width:100%;height:auto;margin-top:10px;border-radius:14px;padding:4px 12px}.opt.ok{border:2px solid var(--plum)}.opt.no{border:2px solid var(--bad);color:var(--bad)}</style>
+<h2>Test your memory</h2><p class="soft" id="pool" style="margin:6px 0 14px"></p>
+<div class="row"><button class="main" id="t-recite">Recite on from an ayah</button><button id="t-next">Which ayah is next?</button></div><div id="q" hidden></div>
+</section>
+
+<section id="v-plan" hidden>
+<style>#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(13px,1fr));gap:3px;margin:12px 0}#grid i{aspect-ratio:2/3;background:light-dark(#cfc0e4,#33263f);border-radius:2px;cursor:pointer}#grid i.d{background:var(--plum)}#grid i.r{background:var(--copper)}#grid i.n{outline:2px solid var(--ink)}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}.nums b{display:block;font:600 34px/1.05 "Reem Kufi",sans-serif}.due button{margin:0 6px 8px 0}.set{display:flex;gap:10px;align-items:center;min-height:48px;border-top:1px solid var(--line)}.set input{width:22px;height:22px;accent-color:var(--plum)}</style>
+<h2>Your plan</h2><div class="nums"><div><b id="n-done">0</b><span class="soft">memorised</span></div><div><b id="n-streak">0</b><span class="soft">day streak</span></div><div><b id="n-due">0</b><span class="soft">to revise</span></div></div>
+<div class="row"><button class="main" id="p-new"></button></div>
+<h2 style="font-size:19px;margin:20px 0 8px">Revise today</h2><div class="due" id="due"></div>
+<h2 style="font-size:19px;margin:20px 0 0">All 604 pages</h2><div id="grid" aria-label="Pages of the Quran"></div><p class="soft">Plum: memorised. Copper: revision due. Outlined: your next new page.</p>
+<h2 style="font-size:19px;margin:20px 0 8px">Settings</h2>
+<label class="set"><input type="checkbox" id="s-stop">Stop when I make a mistake</label>
+<label class="set"><input type="checkbox" id="s-hide">Hide words when I start reciting</label>
+<label class="set"><input type="checkbox" id="s-taj">Mark tajweed in red as well</label>
+<label class="set"><input type="checkbox" id="s-tajstop">Stop for tajweed too</label>
+<p class="soft" style="margin:6px 0">Red on pink: a wrong, missed or added word. Red with a line under it: tajweed. It checks vowels, similar letters, shadda, ghunnah, qalqalah, heavy letters and missing madds. It doesn't count how long you hold a madd of 4 to 6. Expect about 1 false mark on a page.</p>
+<h2 style="font-size:19px;margin:20px 0 8px">Updates</h2>
+<p class="soft" id="u-ver"></p><div class="row" style="margin-top:8px"><button id="u-check">Check now</button><button class="main" id="u-now" hidden>Use the update now</button></div><p id="u-note" role="status" style="margin-top:6px"></p>
+<h2 style="font-size:19px;margin:20px 0 8px">On this phone</h2>
+<div class="row"><button id="offline">Save all pages for offline use (36 MB)</button><button id="backup">Back up progress</button><button id="restore">Restore</button></div>
+<div id="rbox" hidden style="margin-top:10px"><label for="rtext">Paste your backup text</label><textarea id="rtext" rows="4" style="display:block;width:100%;font:16px Figtree,sans-serif;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;padding:10px;margin:6px 0"></textarea><button class="main" id="rgo">Restore this backup</button><p id="rnote" role="status" style="margin-top:6px"></p></div>
+<p class="soft" id="saved" style="margin-top:12px"></p>
+<p class="soft" style="margin-top:12px">Your voice is processed on this device and never recorded. This doesn't replace a teacher: it can miss mistakes and doesn't certify tajweed. Hafs only.</p>
+<p class="soft" style="margin-top:8px;font-size:14px">Recitation engine: Tilawa (MIT). Text: Tanzil. Mushaf fonts: King Fahd Quran Complex, Uthman Taha. Reciter: Saad Al Ghamadi.</p>
+</section>
+</main>
+<style>nav{position:fixed;left:0;right:0;bottom:0;height:60px;display:flex;background:var(--plum)}nav button{flex:1;height:60px;border:0;border-radius:0;background:none;color:var(--on);opacity:.75}nav button[aria-current]{opacity:1;box-shadow:inset 0 4px 0 var(--on)}</style>
+<nav><button data-v="mushaf" aria-current="page">Mushaf</button><button data-v="test">Test</button><button data-v="plan">Plan</button></nav>
+<audio id="au" preload="none"></audio>
+<script src="app.js"></script>
+</body></html>
