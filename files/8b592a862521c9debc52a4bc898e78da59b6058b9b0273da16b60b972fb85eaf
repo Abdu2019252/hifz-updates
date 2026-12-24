@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Hifz</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b1d1e">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#1b1d1e;--page:#121414;--card:#242728;--line:#3b4042;--ink:#f3f5f3;--soft:#a8afae;--mint:#62dd9b;--on:#062417;--deep:#1d3a2c;--amber:#f2b04e;--bad:#ff8088;--band:#2b2f30;--word:#5b6362}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip;padding-bottom:80px}
+h2{font-size:26px;font-weight:600;line-height:1.2;margin:8px 0 0}h3{font-size:19px;font-weight:600;line-height:1.2;margin:26px 0 10px}p{margin:0}
+button,input,select{font:inherit;color:inherit}button{min-height:44px;border:1px solid var(--line);background:var(--card);border-radius:22px;padding:0 16px;font-weight:600;cursor:pointer}
+button.main{background:var(--mint);color:var(--on);border-color:transparent}button:disabled{opacity:.45}:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block;margin:auto}
+[hidden]{display:none!important}.soft{color:var(--soft)}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}section{max-width:680px;margin:auto}section.pad{padding:12px 16px}
+.field{min-height:48px;font-size:16px;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:0 14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+body[data-view=mushaf]{background:var(--page)}
+</style></head><body data-view="mushaf">
+<main>
+<section id="v-mushaf">
+<style>
+.top{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:4px;background:var(--bg);padding:8px 6px;border-bottom:1px solid var(--line)}.top>button{flex:none;width:44px;height:48px;padding:0;border:0;background:none}
+#jump{flex:1;width:auto;height:52px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:0 12px;text-align:start;line-height:1.25;white-space:nowrap;overflow:hidden}#jump b{display:block;font-weight:600;font-size:17px}#jump span{font-weight:400;font-size:14px;color:var(--soft)}#jump b,#jump span{overflow:hidden;text-overflow:ellipsis}
+#go{padding:10px 12px;justify-content:center;background:var(--bg);border-bottom:1px solid var(--line)}
+#sheet{background:var(--page);padding:6px 0 4px}#lines{direction:rtl;min-height:120vw}#lines.wait{opacity:.25}@media(min-width:680px){#lines{min-height:820px}}
+.ln{position:relative;isolation:isolate;display:flex;justify-content:space-between;align-items:center;white-space:nowrap;padding:0 14px;line-height:1.72;height:max(1.72em,var(--lh,0px))}.ln.mid{justify-content:center;gap:.12em}
+.ln>span{flex:none;min-width:max-content}.w{cursor:pointer;border-radius:6px}.w.hid{color:transparent;background:linear-gradient(var(--line),var(--line)) center 78%/86% 2px no-repeat}.end{color:#cfd6d2}
+.ln>i{position:absolute;top:0;bottom:0;z-index:-2;background:var(--band)}.ln>i.on{z-index:-1;background:var(--word)}
+.w.bad{color:var(--bad);background:#4a1f25}.w.taj{color:var(--bad);background:linear-gradient(var(--bad),var(--bad)) center 92%/80% 2px no-repeat}.w.hint{color:var(--amber)}.w.from{box-shadow:0 3px 0 var(--mint)}
+.hd{background:var(--card);justify-content:center;margin:0 10px;border-radius:8px}.foot{text-align:center;font-size:14px;color:var(--soft)}
+#bar{position:fixed;left:0;right:0;bottom:60px;z-index:4;background:var(--bg);border-top:1px solid var(--line);padding:10px 12px 12px}body[data-mode=on] #bar{bottom:0}body[data-mode=on] nav{display:none}#bar>div{max-width:656px;margin:auto}
+#msg{margin-bottom:10px;font-size:15px}#msg b{font-weight:600}#exp{font-size:32px;line-height:1.5;color:var(--bad);justify-content:flex-start}#exp,.ar{direction:rtl;display:flex;flex-wrap:wrap;gap:0 .22em}#exp>*,.ar>*{flex:none;min-width:max-content}
+#deck{display:flex;align-items:center;gap:12px}#left{flex:1}#info{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--soft);min-height:22px;margin-bottom:6px;white-space:nowrap;overflow:hidden}
+#acts{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px}#acts::-webkit-scrollbar{display:none}#acts button{flex:none;padding:0 14px}#acts button.ic{width:46px;padding:0}#acts.wide{flex-wrap:wrap}#acts.wide button{flex:1 1 auto}
+#big{flex:none;width:72px;height:72px;border-radius:50%;padding:0;border:0;background:var(--mint);color:var(--on);box-shadow:0 0 18px rgb(98 221 155/.45)}#big svg{width:34px;height:34px}
+#meter{flex:1;height:5px;border-radius:3px;background:var(--line);overflow:hidden}#meter i{display:block;height:100%;width:0;background:var(--mint)}
+.eq{display:flex;align-items:flex-end;gap:3px;height:14px}.eq i{width:4px;height:100%;background:var(--mint);transform-origin:bottom;animation:eq .9s ease-in-out infinite alternate}.eq i:nth-child(2){animation-delay:-.5s}.eq i:nth-child(3){animation-delay:-.25s}.eq.off i{animation:none;transform:scaleY(.25)}@keyframes eq{from{transform:scaleY(.25)}to{transform:none}}
+</style>
+<div class="top"><button id="prev" aria-label="Previous page"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button id="jump" aria-label="Go to a page or surah"><b id="title">Loading…</b><span id="where"></span></button><button id="next" aria-label="Next page"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button><button id="find" aria-label="Find a surah"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button></div>
+<div id="go" class="row" hidden><label>Page <input id="gopage" class="field" type="number" min="1" max="604" inputmode="numeric" style="width:84px"></label><select id="gosurah" class="field" aria-label="Surah" style="max-width:190px"></select></div>
+<div id="sheet"><div id="lines" aria-label="Mushaf page"></div><div class="foot" id="foot"></div></div>
+<div id="bar"><div><div id="msg" role="status" hidden></div><div id="deck"><div id="left"><div id="info"><span id="who"></span><div id="meter" hidden><i></i></div></div><div id="acts"></div></div><button id="big" aria-label="Recite"></button></div></div></div>
+</section>
+
+<section id="v-surahs" class="pad" hidden>
+<style>.su{display:flex;width:100%;height:auto;min-height:62px;align-items:center;gap:12px;text-align:start;border-radius:14px;margin-bottom:8px;padding:8px 14px;font-weight:400;background:none}.su .no{flex:none;width:36px;height:36px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:14px;font-weight:600;color:var(--mint)}.su .nm{flex:1}.su b{display:block;font-weight:600}.su .soft{font-size:14px}.su .an{flex:none;font-size:22px;direction:rtl}#sfind{width:100%;margin:12px 0}</style>
+<h2>All 114 surahs</h2><input id="sfind" class="field" type="search" placeholder="Name or number" aria-label="Find a surah by name or number" autocomplete="off"><div id="slist"></div>
+</section>
+
+<section id="v-test" class="pad" hidden>
+<style>.tc{border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:12px}.tc b{display:block;font-size:19px;font-weight:600}.tc p{margin:2px 0 14px}.tc.a{background:#182a21;border-color:#3f8a65}.tc.b{background:#2a2517;border-color:#80682f}.tc button{width:100%}#q{border:1px solid var(--line);border-radius:16px;padding:18px;margin-top:12px}.ar{font-size:27px;line-height:1.8;justify-content:center}.opt{display:block;width:100%;height:auto;margin-top:10px;border-radius:14px;padding:4px 12px}.opt.ok{border:2px solid var(--mint)}.opt.no{border:2px solid var(--bad);color:var(--bad)}</style>
+<h2>Test</h2><p class="soft" id="pool" style="margin:6px 0 4px"></p>
+<div class="tc a"><b>Carry on from an ayah</b><p class="soft">You see the first words, then recite the rest.</p><button class="main" id="t-recite">Start</button></div>
+<div class="tc b"><b>Which ayah is next?</b><p class="soft">Pick the ayah that follows out of four.</p><button id="t-next">Start</button></div><div id="q" hidden></div>
+</section>
+
+<section id="v-plan" class="pad" hidden>
+<style>#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(13px,1fr));gap:3px;margin:12px 0}#grid i{aspect-ratio:2/3;background:#33383a;border-radius:2px;cursor:pointer}#grid i.d{background:var(--mint)}#grid i.r{background:var(--amber)}#grid i.n{outline:2px solid var(--ink)}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);border-radius:16px;padding:14px 16px;gap:12px;margin:14px 0}.nums b{display:block;font-size:32px;font-weight:600;line-height:1.1}.due button{margin:0 6px 8px 0}.set{display:flex;gap:12px;align-items:center;min-height:50px;border-top:1px solid var(--line)}.set input{width:22px;height:22px;accent-color:var(--mint)}</style>
+<h2>Your plan</h2><div class="nums"><div><b id="n-done">0</b><span class="soft">memorised</span></div><div><b id="n-streak">0</b><span class="soft">day streak</span></div><div><b id="n-due">0</b><span class="soft">to revise</span></div></div>
+<div class="row"><button class="main" id="p-new"></button></div>
+<h3>Revise today</h3><div class="due" id="due"></div>
+<h3>All 604 pages</h3><div id="grid" aria-label="Pages of the Quran"></div><p class="soft">Green: memorised. Amber: revision due. Outlined: your next new page.</p>
+<h3>Settings</h3>
+<label class="set"><input type="checkbox" id="s-stop">Stop when I make a mistake</label>
+<label class="set"><input type="checkbox" id="s-hide">Hide words when I start reciting</label>
+<label class="set"><input type="checkbox" id="s-taj">Mark tajweed in red as well</label>
+<label class="set"><input type="checkbox" id="s-tajstop">Stop for tajweed too</label>
+<label class="set"><input type="checkbox" id="s-words">Follow the reciter word by word</label>
+<p class="soft" style="margin:6px 0">Red on a red box: a wrong, missed or added word. Red with a line under it: tajweed. It checks vowels, similar letters, shadda, ghunnah, qalqalah, heavy letters and missing madds. It doesn't count how long you hold a madd of 4 to 6. Expect about 1 false mark on a page.</p>
+<p class="soft" style="margin:6px 0">The reciters' recordings come with the time of each ayah, not of each word. The phone listens to each ayah ahead of you to find its words, then remembers them. Until it has, the word shown is an estimate.</p>
+<h3>Updates</h3>
+<p class="soft" id="u-ver"></p><div class="row" style="margin-top:8px"><button id="u-check">Check now</button><button class="main" id="u-now" hidden>Use the update now</button></div><p id="u-note" role="status" style="margin-top:6px"></p>
+<h3>On this phone</h3>
+<div class="row"><button id="offline">Save all pages for offline use (36 MB)</button><button id="backup">Back up progress</button><button id="restore">Restore</button></div>
+<div id="rbox" hidden style="margin-top:10px"><label for="rtext">Paste your backup text</label><textarea id="rtext" class="field" rows="4" style="display:block;width:100%;font:16px Figtree,sans-serif;color:inherit;padding:10px 14px;margin:6px 0"></textarea><button class="main" id="rgo">Restore this backup</button><p id="rnote" role="status" style="margin-top:6px"></p></div>
+<p class="soft" id="saved" style="margin-top:12px"></p>
+<p class="soft" style="margin-top:12px">Your voice is processed on this device and never recorded. This doesn't replace a teacher: it can miss mistakes and doesn't certify tajweed. Hafs only.</p>
+<p class="soft" style="margin-top:8px;font-size:14px">Recitation engine: Tilawa (MIT). Text: Tanzil. Mushaf fonts: King Fahd Quran Complex, Uthman Taha. Reciters: Hazza Al Balushi and Haitham Al Dukhain (mp3quran.net), and Saad Al Ghamadi offline.</p>
+</section>
+</main>
+<style>nav{position:fixed;left:0;right:0;bottom:0;height:60px;display:flex;background:var(--bg);border-top:1px solid var(--line);z-index:4}nav button{flex:1;height:59px;border:0;border-radius:0;background:none;color:var(--soft);padding:6px 0 0;font-size:13px;line-height:1.2}nav svg{width:23px;height:23px;margin-bottom:3px}nav button[aria-current]{color:var(--mint)}</style>
+<nav><button data-v="mushaf" aria-current="page"><svg viewBox="0 0 24 24"><path d="M12 6c-2-1.6-5-2-9-2v14c4 0 7 .4 9 2 2-1.6 5-2 9-2V4c-4 0-7 .4-9 2zM12 6v14"/></svg>Mushaf</button><button data-v="surahs"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>Surahs</button><button data-v="test"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5.5-6"/></svg>Test</button><button data-v="plan"><svg viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10.500h16M8 3v4M16 3v4"/></svg>Plan</button></nav>
+<audio id="au" preload="none"></audio>
+<script src="app.js"></script>
+</body></html>
